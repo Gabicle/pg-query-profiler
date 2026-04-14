@@ -1,14 +1,26 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
-
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+
+    <!-- NuGet package metadata -->
+    <PackageId>QueryProfiler.Core</PackageId>
+    <Version>2.0.0</Version>
+    <Authors>Gabicle</Authors>
+    <Description>Real-time query profiler for EF Core + PostgreSQL. Intercepts, fingerprints, and tracks p50/p95/p99 latency per query pattern.</Description>
+    <PackageTags>dotnet csharp postgresql efcore query-profiler observability performance</PackageTags>
+    <PackageProjectUrl>https://github.com/Gabicle/pg-query-profiler</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Gabicle/pg-query-profiler</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.5" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.5" />
+    <PackageReference Include="prometheus-net" Version="8.2.1" />
+    <PackageReference Include="prometheus-net.AspNetCore" Version="8.2.1" />
   </ItemGroup>
-
 </Project>

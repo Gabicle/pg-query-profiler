@@ -3,21 +3,40 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
+using Prometheus;
 
 namespace QueryProfiler.Core.Diagnostics;
 
 public sealed class QueryProfilingInterceptor : DbCommandInterceptor
 {
-  private static readonly ConditionalWeakTable<DbCommand, Stopwatch> _timers = new();
+  private static readonly ConditionalWeakTable<DbCommand, Stopwatch> _timers = [];
 
-  private readonly IQueryMetricsStore _metrics;
+  // Histogram for query duration — automatically tracks p50/p95/p99 via buckets
+  private static readonly Histogram _queryDuration = Metrics.CreateHistogram(
+      "db_query_duration_ms",
+      "Query execution time in milliseconds",
+      new HistogramConfiguration
+      {
+        LabelNames = ["fingerprint"],
+        Buckets = [1, 5, 10, 25, 50, 100, 250, 500, 1000]
+      });
+
+  // Counter for total executions per query pattern
+  private static readonly Counter _queryCount = Metrics.CreateCounter(
+      "db_query_total",
+      "Total number of query executions",
+      labelNames: ["fingerprint"]);
+
+  // Counter for failed executions
+  private static readonly Counter _errorCount = Metrics.CreateCounter(
+      "db_query_errors_total",
+      "Total number of failed query executions",
+      labelNames: ["fingerprint"]);
+
   private readonly ILogger<QueryProfilingInterceptor> _logger;
 
-  public QueryProfilingInterceptor(
-      IQueryMetricsStore metrics,
-      ILogger<QueryProfilingInterceptor> logger)
+  public QueryProfilingInterceptor(ILogger<QueryProfilingInterceptor> logger)
   {
-    _metrics = metrics;
     _logger = logger;
   }
 
@@ -93,14 +112,16 @@ public sealed class QueryProfilingInterceptor : DbCommandInterceptor
 
     stopwatch.Stop();
     var elapsedMs = stopwatch.Elapsed.TotalMilliseconds;
-    var sql = command.CommandText;
+    var fingerprint = QueryFingerprinter.Fingerprint(command.CommandText);
 
-    _metrics.Record(sql, elapsedMs, succeeded: true);
+    // Observe into histogram — prometheus-net handles percentile math
+    _queryDuration.WithLabels(fingerprint).Observe(elapsedMs);
+    _queryCount.WithLabels(fingerprint).Inc();
 
     if (elapsedMs > 100)
-      _logger.LogWarning("[SlowQuery] {ElapsedMs:F2}ms {Sql}", elapsedMs, Truncate(sql));
+      _logger.LogWarning("[SlowQuery] {ElapsedMs:F2}ms {Sql}", elapsedMs, Truncate(command.CommandText));
     else
-      _logger.LogDebug("[Query] {ElapsedMs:F2}ms {Sql}", elapsedMs, Truncate(sql));
+      _logger.LogDebug("[Query] {ElapsedMs:F2}ms {Sql}", elapsedMs, Truncate(command.CommandText));
 
     _timers.Remove(command);
   }
@@ -112,10 +133,13 @@ public sealed class QueryProfilingInterceptor : DbCommandInterceptor
 
     stopwatch.Stop();
     var elapsedMs = stopwatch.Elapsed.TotalMilliseconds;
-    var sql = command.CommandText;
+    var fingerprint = QueryFingerprinter.Fingerprint(command.CommandText);
 
-    _metrics.Record(sql, elapsedMs, succeeded: false);
-    _logger.LogError(exception, "[QueryFailed] {ElapsedMs:F2}ms {Sql}", elapsedMs, Truncate(sql));
+    _queryDuration.WithLabels(fingerprint).Observe(elapsedMs);
+    _queryCount.WithLabels(fingerprint).Inc();
+    _errorCount.WithLabels(fingerprint).Inc();
+
+    _logger.LogError(exception, "[QueryFailed] {ElapsedMs:F2}ms {Sql}", elapsedMs, Truncate(command.CommandText));
 
     _timers.Remove(command);
   }
