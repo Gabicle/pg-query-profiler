@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="QueryProfiler.Api/QueryProfiler.Api.csproj" />
+  <Project Path="QueryProfiler.Core/QueryProfiler.Core.csproj" />
+</Solution>
